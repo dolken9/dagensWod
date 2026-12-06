@@ -169,8 +169,15 @@ ${wishes ? "- Önskemål från användaren: " + wishes : ""}
 Exempel på pass (stilreferens):
 ${STYLE_EXAMPLES}
 
-Svara ENDAST med giltig JSON, utan förklaringar eller kodblock, enligt formatet:
-{"title":"${tpl.title}: ${focusText}","blocks":[{"kind":"AMRAP","minutes":9,"exercises":[{"name":"Cal bike/rodd","reps":"8-10 cal"}]}],"note":"kort tips eller tom sträng"}`;
+Svara ENDAST med passet i exakt detta textformat, utan inledning, förklaringar, markdown eller JSON:
+
+${tpl.title}: ${focusText}
+
+${tpl.blocks.map((b, i) => `${b.kind === "EMOM" ? "Emom" : "Amrap"} ${b.minutes}:\n${Array.from({ length: Math.min(b.count, 3) }, (_, j) => `${j + 1}. ${b.kind === "AMRAP" ? "10 " : ""}Övning`).join("\n")}${b.count > 3 ? "\n..." : ""}`).join("\n\n")}
+
+Tips: en kort mening (valfritt)
+
+Varje övning på egen rad som börjar med nummer och punkt. I Amrap-block står repsen först (t.ex. "1. 8-10 cal bike/rodd", "2. 12 Hantelryck"). I Emom-block bara övningens namn, ev. med reps eller tid inom parentes (t.ex. "Plankan (40s)").`;
 }
 
 async function askClaude(userMessage) {
@@ -189,12 +196,18 @@ async function askClaude(userMessage) {
     } catch {
       throw new Error(`Oväntat svar från servern (${response.status})`);
     }
-    if (!response.ok) {
-      const msg = data?.error?.message || data?.error || `HTTP ${response.status}`;
-      throw new Error(typeof msg === "string" ? msg : `HTTP ${response.status}`);
+    const apiError = data?.error?.message || (typeof data?.error === "string" ? data.error : "") || data?.message;
+    if (!response.ok || data?.type === "error" || apiError) {
+      console.warn("Svar från workern:", data);
+      throw new Error(apiError || `HTTP ${response.status}`);
     }
-    const text = data?.content?.find?.((c) => c.type === "text")?.text ?? data?.content?.[0]?.text;
-    if (!text) throw new Error("Tomt svar från AI");
+    const blocks = Array.isArray(data?.content) ? data.content : [];
+    const text = blocks.filter((c) => c?.type === "text" && c.text).map((c) => c.text).join("\n") || (typeof data?.text === "string" ? data.text : "");
+    if (!text) {
+      console.warn("Svar från workern utan text:", data);
+      const why = data?.stop_reason ? `stop_reason: ${data.stop_reason}` : JSON.stringify(data).slice(0, 140);
+      throw new Error(`Tomt svar från AI (${why})`);
+    }
     return text;
   } catch (err) {
     if (err.name === "AbortError") throw new Error("AI:n svarade inte i tid");
@@ -205,34 +218,114 @@ async function askClaude(userMessage) {
   }
 }
 
-function parseWorkout(text, type) {
-  const cleaned = text.replace(/```(?:json)?/gi, "");
+const REPS_RE = /^((?:max\s+)?\d+(?:\s*[-–]\s*\d+)?\+?\s*(?:cal|kcal|st|sek|s|m|min|längder|vändor|reps)?\.?)\s+(.+)$/i;
+const BLOCK_RE = /^[#*\s]*(amrap|emom)\b\s*(\d+)?(?:\s*min)?[^:\n]*:?\s*\**\s*$/i;
+const ITEM_RE = /^\s*(?:\d+\s*[.):]|[-*•–])\s*(.+)$/;
+
+function splitReps(line) {
+  const clean = line.replace(/\*\*/g, "").trim();
+  const m = clean.match(REPS_RE);
+  if (m && !/^\d+\s*x\s*\d/i.test(clean)) return { reps: m[1].trim(), name: m[2].trim() };
+  return { reps: "", name: clean };
+}
+
+// Läser pass skrivna i samma stil som exemplen ("Amrap 9:" + "1. 10 Wall balls")
+function parseTextWorkout(text, type) {
+  const tpl = TEMPLATES[type];
+  const blocks = [];
+  let title = "";
+  const notes = [];
+  let current = null;
+  for (const raw of text.replace(/```[a-z]*/gi, "").split(/\r?\n/)) {
+    const line = raw.trim().replace(/^#+\s*/, "").replace(/\*\*|__/g, "").trim();
+    if (!line) continue;
+    const bm = line.match(BLOCK_RE);
+    if (bm && !(blocks.length === 0 && !title && /x\s*\d/i.test(line))) {
+      const i = blocks.length;
+      const kind = bm[1].toUpperCase();
+      const minutes = Number(bm[2]) || tpl.blocks[i]?.minutes || 9;
+      current = { kind, minutes, exercises: [] };
+      blocks.push(current);
+      continue;
+    }
+    const im = line.match(ITEM_RE);
+    if (im) {
+      const item = im[1].replace(/\*+$/, "").trim();
+      if (item === "..." || /^övning$/i.test(item) || /\bvila\b/i.test(item)) continue;
+      // Övningar utan blockrubrik (t.ex. "Emom 40: styrka" följt direkt av listan)
+      if (!current) {
+        const tb = tpl.blocks[blocks.length] || tpl.blocks[0];
+        current = { kind: tb.kind, minutes: tb.minutes, exercises: [] };
+        blocks.push(current);
+      }
+      current.exercises.push(splitReps(item));
+      continue;
+    }
+    if (!blocks.length && !title) {
+      title = line.replace(/^[#*\s]+|[*\s]+$/g, "");
+      continue;
+    }
+    const note = line.replace(/^[-*\s]+|[-*\s]+$/g, "").replace(/^(tips|not|obs)\s*:\s*/i, "");
+    if (note && !/vila/i.test(note)) notes.push(note);
+  }
+  if (!blocks.length) throw new Error("AI-svaret gick inte att läsa");
+  return {
+    title: title || tpl.title,
+    type,
+    blocks: blocks.filter((b) => b.exercises.length),
+    rest: tpl.rest,
+    note: notes.join(" "),
+    source: "ai",
+  };
+}
+
+// Tål vanliga JSON-fel: kodstaket, avslutande kommatecken, smarta citattecken
+function parseJsonWorkout(text, type) {
+  let cleaned = text.replace(/```(?:json)?/gi, "");
   const start = cleaned.indexOf("{");
   const end = cleaned.lastIndexOf("}");
-  if (start < 0 || end < start) throw new Error("AI-svaret gick inte att läsa");
-  const obj = JSON.parse(cleaned.slice(start, end + 1));
+  if (start < 0 || end < start) throw new Error("ingen JSON");
+  cleaned = cleaned
+    .slice(start, end + 1)
+    .replace(/[“”]/g, '"')
+    .replace(/,\s*([}\]])/g, "$1");
+  const obj = JSON.parse(cleaned);
   if (!Array.isArray(obj.blocks) || !obj.blocks.length) throw new Error("AI-svaret saknade block");
   const tpl = TEMPLATES[type];
   const blocks = obj.blocks.map((b, i) => ({
     kind: String(b.kind || tpl.blocks[i]?.kind || "AMRAP").toUpperCase().includes("EMOM") ? "EMOM" : "AMRAP",
     minutes: Number(b.minutes) || tpl.blocks[i]?.minutes || 9,
     exercises: (Array.isArray(b.exercises) ? b.exercises : [])
-      .map((e) => (typeof e === "string" ? { name: e, reps: "" } : { name: String(e.name || "").trim(), reps: String(e.reps ?? "").trim() }))
+      .map((e) => (typeof e === "string" ? splitReps(e) : { name: String(e.name || "").trim(), reps: String(e.reps ?? "").trim() }))
       .filter((e) => e.name),
   }));
-  return {
-    title: String(obj.title || tpl.title),
-    type,
-    blocks,
-    rest: tpl.rest,
-    note: typeof obj.note === "string" ? obj.note : "",
-    source: "ai",
-  };
+  return { title: String(obj.title || tpl.title), type, blocks, rest: tpl.rest, note: typeof obj.note === "string" ? obj.note : "", source: "ai" };
+}
+
+function parseWorkout(text, type) {
+  let w;
+  if (/^\s*(```(json)?\s*)?\{/i.test(text)) {
+    try {
+      w = parseJsonWorkout(text, type);
+    } catch {
+      /* prova textformatet nedan */
+    }
+  }
+  if (!w) w = parseTextWorkout(text, type);
+  const total = w.blocks.reduce((n, b) => n + b.exercises.length, 0);
+  if (!w.blocks.length || total < 3) throw new Error("AI-svaret var ofullständigt");
+  return w;
 }
 
 async function generateAI(type, focus, wishes) {
-  const text = await askClaude(buildPrompt(type, focus, wishes));
-  return parseWorkout(text, type);
+  const prompt = buildPrompt(type, focus, wishes);
+  try {
+    return parseWorkout(await askClaude(prompt), type);
+  } catch (err) {
+    // Nätverksfel försöker vi inte igen; ett oläsbart svar får ett nytt försök
+    if (!/AI-svaret/.test(err.message)) throw err;
+    return parseWorkout(await askClaude(prompt), type);
+  }
 }
 
 /* ---------- Rendering av pass ---------- */
@@ -339,7 +432,7 @@ async function loadDaily(force = false) {
       ? el("button", { class: "btn btn-ghost", type: "button", onclick: () => loadDaily(true) }, "Försök med AI")
       : null;
   out.replaceChildren(
-    failMsg ? el("p", { class: "notice" }, `AI:n kunde inte nås (${failMsg}). Här är ett slumpat pass från övningsbanken.`) : "",
+    failMsg ? el("p", { class: "notice" }, `AI-passet kunde inte skapas (${failMsg}). Här är ett slumpat pass från övningsbanken.`) : "",
     renderWorkout(w, { actions: standardActions(w, retry ? [retry] : []) })
   );
 }
@@ -393,7 +486,7 @@ function setupGenerator() {
 
 function showGenerated(w, failMsg = "") {
   $("#gen-out").replaceChildren(
-    failMsg ? el("p", { class: "notice" }, `AI:n kunde inte nås (${failMsg}). Här är ett slumpat pass från övningsbanken.`) : "",
+    failMsg ? el("p", { class: "notice" }, `AI-passet kunde inte skapas (${failMsg}). Här är ett slumpat pass från övningsbanken.`) : "",
     renderWorkout(w, { actions: standardActions(w) })
   );
 }
