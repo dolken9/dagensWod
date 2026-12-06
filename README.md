@@ -7,15 +7,7 @@ Mobilanpassad sida för att generera träningspass (EMOM, AMRAP och MIX).
 - **Eget pass** – välj mall, välj övningar i listorna och skriv reps. "＋ Ny övning…" längst ner i listan lägger till en egen övning som sparas lokalt.
 - Alla pass kan kopieras som text, sparas under *Mina pass* eller öppnas i Eget pass för redigering.
 
-Passen genereras via Cloudflare-workern (`js/app.js`, `WORKER_URL`). AI:n ombeds svara i samma textformat som exempelpassen ("Amrap 9:" + "1. 10 Wall balls"), vilket tolkas av `parseTextWorkout`. Om workern inte svarar skapas ett slumpat pass från övningsbanken i `js/data.js` i stället.
-
-## Publicera på GitHub Pages
-
-1. Gå till **Settings → Pages** i repot.
-2. Under **Build and deployment → Source**, välj **GitHub Actions**.
-3. Varje push till `main` publicerar sidan via `.github/workflows/pages.yml`. Adressen blir `https://dolken9.github.io/dagensWod/`.
-
-Workern måste svara med CORS-headern `Access-Control-Allow-Origin` (t.ex. `https://dolken9.github.io`) och hantera `OPTIONS`-anrop, annars blockerar webbläsaren anropet.
+https://dolken9.github.io/dagensWod/
 
 ## Köra lokalt
 
