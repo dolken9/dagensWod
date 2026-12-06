@@ -4,10 +4,11 @@
   --text: #1b1b1b;
   --muted: #7a7670;
   --line: #e7e4de;
-  --accent: #e8532f;
-  --accent-ink: #ffffff;
+  --accent: #89cff0;       /* baby blue: knappar och ytor */
+  --accent-ink: #0d2b3e;   /* mörk text på baby blue */
+  --accent-text: #1f78ad;  /* blå text/ikoner på ljus bakgrund */
   --emom: #2f6fe8;
-  --amrap: #e8532f;
+  --amrap: #14a37f;
   --mix: #7a4ee0;
   --soft: #efece6;
   --radius: 16px;
@@ -25,7 +26,8 @@
     --line: #2c2b29;
     --soft: #262523;
     --emom: #6b9bff;
-    --amrap: #ff7a57;
+    --amrap: #3fcfa6;
+    --accent-text: #89cff0;
     --mix: #a98bff;
     --shadow: none;
   }
@@ -68,7 +70,7 @@ main {
   font-weight: 800;
   letter-spacing: -0.02em;
 }
-.brand span { color: var(--accent); }
+.brand span { color: var(--accent-text); }
 
 .eyebrow {
   margin: 12px 0 0;
@@ -124,7 +126,7 @@ select {
   transition: border-color 0.15s;
 }
 input:focus,
-select:focus { border-color: var(--accent); }
+select:focus { border-color: var(--accent-text); }
 select {
   appearance: none;
   -webkit-appearance: none;
@@ -180,14 +182,14 @@ select {
 .btn-ghost { background: var(--soft); color: var(--text); }
 .btn-ghost.danger { color: #d93025; }
 .btn-block { width: 100%; margin-top: 20px; font-size: 1.05rem; }
-.btn-small { padding: 8px 12px; min-height: 44px; font-size: 0.9rem; background: var(--accent); color: #fff; white-space: nowrap; }
+.btn-small { padding: 8px 12px; min-height: 44px; font-size: 0.9rem; background: var(--accent); color: var(--accent-ink); white-space: nowrap; }
 .btn-link {
   font: inherit;
   font-weight: 600;
   font-size: 0.92rem;
   background: none;
   border: 0;
-  color: var(--accent);
+  color: var(--accent-text);
   padding: 10px 0 2px;
   cursor: pointer;
 }
@@ -283,8 +285,8 @@ select {
 .actions .btn { flex: 1 1 auto; padding: 10px 12px; font-size: 0.92rem; }
 
 .notice {
-  background: color-mix(in srgb, var(--accent) 10%, var(--card));
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
   border-radius: 12px;
   padding: 10px 12px;
   font-size: 0.88rem;
@@ -437,7 +439,7 @@ select {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.tab.active { color: var(--accent); }
+.tab.active { color: var(--accent-text); }
 
 /* Toast */
 .toast {
