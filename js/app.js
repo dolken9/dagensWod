@@ -1,5 +1,5 @@
 import { EXERCISES, TEMPLATES } from "./data.js";
-import { todayKey, localWorkout, generateAI as coreGenerateAI, dailyType, hashString } from "./core.js";
+import { todayKey, localWorkout, generateAI as coreGenerateAI } from "./core.js";
 
 const generateAI = (type, focus, wishes) => coreGenerateAI(type, focus, wishes, customExercises());
 
@@ -133,70 +133,6 @@ function standardActions(w, extra = []) {
 
 function renderLoading(container, text) {
   container.replaceChildren(el("div", { class: "loading" }, el("div", { class: "spinner" }), el("p", {}, text)));
-}
-
-/* ---------- Dagens pass ---------- */
-// Dagens pass skapas en gång per dygn av en GitHub Action (daily.json), så
-// alla enheter får samma pass. Saknas den filen skapas passet i webbläsaren
-// och sparas lokalt för resten av dagen.
-async function fetchSharedDaily(key) {
-  try {
-    const res = await fetch(`daily.json?d=${key}`, { cache: "no-store" });
-    if (!res.ok) return null;
-    const w = await res.json();
-    return w && w.date === key && Array.isArray(w.blocks) && w.blocks.length ? w : null;
-  } catch {
-    return null;
-  }
-}
-
-async function loadDaily(force = false) {
-  const key = todayKey();
-  const out = $("#daily-out");
-  const dateText = new Date().toLocaleDateString("sv-SE", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Stockholm" });
-  $("#daily-date").textContent = dateText.charAt(0).toUpperCase() + dateText.slice(1);
-
-  let w = force ? null : store.get("daily." + key, null);
-  let failMsg = "";
-  if (!w || (w.source === "lokal" && !force)) {
-    if (!w) renderLoading(out, "Hämtar dagens pass…");
-    const shared = await fetchSharedDaily(key);
-    if (shared) {
-      w = shared;
-      store.set("daily." + key, w);
-      cleanupOldDaily(key);
-    }
-  }
-  if (!w) {
-    const type = dailyType(key);
-    renderLoading(out, "Skapar dagens pass…");
-    try {
-      w = await generateAI(type, "blandat", "");
-    } catch (err) {
-      failMsg = err.message;
-      w = localWorkout(type, hashString(key), "blandat");
-    }
-    w.date = key;
-    store.set("daily." + key, w);
-    cleanupOldDaily(key);
-  }
-
-  const retry =
-    w.source === "lokal"
-      ? el("button", { class: "btn btn-ghost", type: "button", onclick: () => loadDaily(true) }, "Försök med AI")
-      : null;
-  out.replaceChildren(
-    failMsg ? el("p", { class: "notice" }, `AI-passet kunde inte skapas (${failMsg}). Här är ett slumpat pass från övningsbanken.`) : "",
-    renderWorkout(w, { actions: standardActions(w, retry ? [retry] : []) })
-  );
-}
-
-function cleanupOldDaily(keep) {
-  try {
-    Object.keys(localStorage)
-      .filter((k) => k.startsWith("dw.daily.") && k !== "dw.daily." + keep)
-      .forEach((k) => localStorage.removeItem(k));
-  } catch {}
 }
 
 /* ---------- Generera ---------- */
@@ -577,14 +513,23 @@ function showView(name) {
   window.scrollTo({ top: 0 });
 }
 
+// Rensar sparade dagens pass från den borttagna Idag-sidan
+function removeOldDaily() {
+  try {
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith("dw.daily."))
+      .forEach((k) => localStorage.removeItem(k));
+  } catch {}
+}
+
 function init() {
   document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => showView(t.dataset.view)));
   const start = location.hash.slice(1);
-  showView(["today", "generate", "build"].includes(start) ? start : "today");
+  showView(["generate", "build"].includes(start) ? start : "generate");
   setupGenerator();
   setupBuilder();
   setupBuilderActions();
-  loadDaily();
+  removeOldDaily();
 }
 
 init();

@@ -1,21 +1,11 @@
-// Logik utan DOM: delas av sidan (js/app.js) och av den dagliga
-// GitHub Action-körningen (scripts/daily.mjs).
+// Logik utan DOM som används av sidan (js/app.js).
 import { EXERCISES, TEMPLATES, STYLE_EXAMPLES } from "./data.js";
 
 export const WORKER_URL = "https://rapid-night-d7d6.gabriel-dolk.workers.dev";
 export const AI_TIMEOUT_MS = 60000;
-// Datum i svensk tid (YYYY-MM-DD), samma på alla enheter och i GitHub Action
+// Datum i svensk tid (YYYY-MM-DD)
 export const todayKey = (d = new Date()) =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
-
-export function hashString(str) {
-  let h = 1779033703 ^ str.length;
-  for (let i = 0; i < str.length; i++) {
-    h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
-    h = (h << 13) | (h >>> 19);
-  }
-  return h >>> 0;
-}
 
 export function seededRandom(seed) {
   let a = seed >>> 0;
@@ -263,11 +253,5 @@ export async function generateAI(type, focus, wishes, extraNames = []) {
     if (!/AI-svaret/.test(err.message)) throw err;
     return parseWorkout(await askClaude(prompt), type);
   }
-}
-
-export const DAILY_ORDER = ["MIX", "AMRAP", "EMOM"];
-export function dailyType(dateKey) {
-  const days = Math.floor(Date.parse(dateKey + "T12:00:00Z") / 86400000);
-  return DAILY_ORDER[days % DAILY_ORDER.length];
 }
 

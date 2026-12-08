@@ -18,15 +18,8 @@
   </header>
 
   <main>
-    <!-- Dagens pass -->
-    <section id="view-today" class="view">
-      <p class="eyebrow" id="daily-date"></p>
-      <h2 class="view-title">Dagens pass</h2>
-      <div id="daily-out"></div>
-    </section>
-
     <!-- Generera -->
-    <section id="view-generate" class="view" hidden>
+    <section id="view-generate" class="view">
       <h2 class="view-title">Generera pass</h2>
       <div class="card form">
         <label class="label">Typ av pass</label>
@@ -68,10 +61,6 @@
   </main>
 
   <nav class="tabbar" aria-label="Huvudmeny">
-    <button class="tab" data-view="today" type="button">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
-      <span>Idag</span>
-    </button>
     <button class="tab" data-view="generate" type="button">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>
       <span>Generera</span>
