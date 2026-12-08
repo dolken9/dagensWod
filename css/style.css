@@ -72,11 +72,6 @@ main {
 }
 .brand span { color: var(--accent-text); }
 
-.eyebrow {
-  margin: 12px 0 0;
-  color: var(--muted);
-  font-size: 0.9rem;
-}
 .view-title {
   margin: 2px 0 16px;
   font-size: 1.75rem;
